@@ -1032,6 +1032,48 @@ describe("configureWikiTools", () => {
       expect(mockWikiApi.getPageText).not.toHaveBeenCalled();
     });
 
+    it("should allow a page URL that belongs to the configured on-premises Azure DevOps Server collection", async () => {
+      mockConnection.serverUrl = "https://ads.example.com/issasdm";
+      configureWikiTools(server, tokenProvider, connectionProvider, userAgentProvider);
+      const call = (server.tool as jest.Mock).mock.calls.find(([toolName]) => toolName === "wiki");
+      if (!call) throw new Error("wiki tool not registered");
+      const [, , , handler] = call;
+
+      const mockStream = {
+        setEncoding: jest.fn(),
+        on: function (event: string, cb: (chunk?: unknown) => void) {
+          if (event === "data") setImmediate(() => cb("on-premises content"));
+          if (event === "end") setImmediate(() => cb());
+          return this;
+        },
+      };
+      mockWikiApi.getPageText.mockResolvedValue(mockStream as unknown);
+
+      const url = "https://ads.example.com/issasdm/project/_wiki/wikis/myWiki?pagePath=%2FHome";
+      const result = await handler({ action: "get_page_content" as const, url });
+
+      expect(result.isError).toBeFalsy();
+      expect(result.content[0].text).toContain("on-premises content");
+      expect(mockWikiApi.getPageText).toHaveBeenCalledWith("project", "myWiki", "/Home", undefined, undefined, true);
+    });
+
+    it("should reject a page URL from another collection or server when connected to an on-premises Azure DevOps Server", async () => {
+      mockConnection.serverUrl = "https://ads.example.com/issasdm";
+      configureWikiTools(server, tokenProvider, connectionProvider, userAgentProvider);
+      const call = (server.tool as jest.Mock).mock.calls.find(([toolName]) => toolName === "wiki");
+      if (!call) throw new Error("wiki tool not registered");
+      const [, , , handler] = call;
+
+      for (const url of ["https://other.example.com/issasdm/project/_wiki/wikis/myWiki?pagePath=%2FHome", "https://ads.example.com/other/project/_wiki/wikis/myWiki?pagePath=%2FHome"]) {
+        const result = await handler({ action: "get_page_content" as const, url });
+
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain("Cross-organization requests are not allowed");
+        expect(result.content[0].text).toContain("configured organization 'https://ads.example.com'");
+      }
+      expect(mockWikiApi.getPageText).not.toHaveBeenCalled();
+    });
+
     it("should allow a URL that matches the configured organization regardless of casing", async () => {
       configureWikiTools(server, tokenProvider, connectionProvider, userAgentProvider);
       const call = (server.tool as jest.Mock).mock.calls.find(([toolName]) => toolName === "wiki");

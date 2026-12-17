@@ -126,6 +126,25 @@ describe("auth functions", () => {
       expect(result).toEqual(mockIdentities);
     });
 
+    it("should query identities on the collection URL for an on-premises Azure DevOps Server", async () => {
+      (tokenProvider as jest.Mock).mockResolvedValue("fake-token");
+      mockConnection.serverUrl = "https://ads.example.com/issasdm";
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: jest.fn().mockResolvedValue({ value: [] }),
+      });
+
+      await searchIdentities("john.doe@example.com", tokenProvider, connectionProvider, userAgentProvider);
+
+      expect(global.fetch).toHaveBeenCalledWith("https://ads.example.com/issasdm/_apis/identities?api-version=7.2-preview.1&searchFilter=General&filterValue=john.doe%40example.com", {
+        headers: {
+          "Authorization": "Bearer fake-token",
+          "Content-Type": "application/json",
+          "User-Agent": "Jest",
+        },
+      });
+    });
+
     it("should handle HTTP error responses correctly", async () => {
       (tokenProvider as jest.Mock).mockResolvedValue("fake-token");
 

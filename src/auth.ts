@@ -4,15 +4,9 @@
 import { AzureCliCredential, ChainedTokenCredential, DefaultAzureCredential, TokenCredential } from "@azure/identity";
 import { logger } from "./logger.js";
 import { azureDevOpsScopes, OAuthAuthenticator } from "./oauth.js";
+import { isTrustedPatDestination } from "./shared/deployment.js";
 
-const patAllowedHosts = new Set(["dev.azure.com", "vssps.dev.azure.com", "almsearch.dev.azure.com"]);
-
-function isPatAllowedHost(hostname: string): boolean {
-  const normalizedHostname = hostname.toLowerCase();
-  return patAllowedHosts.has(normalizedHostname) || normalizedHostname.endsWith(".visualstudio.com");
-}
-
-function installPatFetchInterceptor(basicValue: string): void {
+function installPatFetchInterceptor(basicValue: string, organizationUrl?: string): void {
   const originalFetch = globalThis.fetch;
   const patBearerValue = `Bearer ${basicValue}`;
 
@@ -23,7 +17,9 @@ function installPatFetchInterceptor(basicValue: string): void {
     }
 
     const requestUrl = new URL(input instanceof Request ? input.url : input.toString());
-    if (requestUrl.protocol !== "https:" || !isPatAllowedHost(requestUrl.hostname)) {
+    // Azure DevOps Services only accepts the PAT over HTTPS on Microsoft hosts; an on-premises server
+    // only accepts it on the very origin that was configured, whichever scheme that origin uses.
+    if (!isTrustedPatDestination(requestUrl, organizationUrl)) {
       throw new Error(`Refusing to send a Personal Access Token to untrusted destination '${requestUrl.origin}'`);
     }
 

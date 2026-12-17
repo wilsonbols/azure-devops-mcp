@@ -6,6 +6,7 @@ import { WebApi } from "azure-devops-node-api";
 import { z } from "zod";
 import { WikiPagesBatchRequest } from "azure-devops-node-api/interfaces/WikiInterfaces.js";
 import { apiVersion, extractAdoStreamError, getOrgFromUrl } from "../utils.js";
+import { getAzureDevOpsInstanceLabel, isSameAzureDevOpsOrganization } from "../shared/deployment.js";
 import { createExternalContentResponse } from "../shared/content-safety.js";
 
 const WIKI_TOOLS = {
@@ -173,16 +174,16 @@ function configureWikiTools(server: McpServer, tokenProvider: () => Promise<stri
             }
 
             // Guard against cross-organization requests: a user-supplied URL must target the
-            // same organization the server is connected to. Otherwise the org segment in the
-            // URL would be silently ignored and content fetched from the configured org instead.
-            const configuredOrg = getOrgFromUrl(connection.serverUrl);
-            const urlOrg = getOrgFromUrl(url);
-            if (configuredOrg && urlOrg !== configuredOrg) {
+            // same organization (or on-premises collection) the server is connected to. Otherwise the
+            // org segment in the URL would be silently ignored and content fetched from the configured org instead.
+            if (!isSameAzureDevOpsOrganization(connection.serverUrl, url)) {
+              const urlOrganization = getOrgFromUrl(url) ?? "unknown";
+              const configuredOrganization = getAzureDevOpsInstanceLabel(connection.serverUrl);
               return {
                 content: [
                   {
                     type: "text",
-                    text: `Error fetching wiki page content: The provided URL targets organization '${urlOrg ?? "unknown"}', which does not match the configured organization '${configuredOrg}'. Cross-organization requests are not allowed.`,
+                    text: `Error fetching wiki page content: The provided URL targets organization '${urlOrganization}', which does not match the configured organization '${configuredOrganization}'. Cross-organization requests are not allowed.`,
                   },
                 ],
                 isError: true,

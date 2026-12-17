@@ -23,9 +23,6 @@ jest.mock("../../../src/tools/auth", () => ({
   getUserIdFromEmail: jest.fn(),
 }));
 
-// Mock index.js to avoid yargs CLI parsing at import time
-jest.mock("../../../src/index", () => ({ orgName: "test-org" }));
-
 const mockGetCurrentUserDetails = getCurrentUserDetails as jest.MockedFunction<typeof getCurrentUserDetails>;
 const mockGetUserIdFromEmail = getUserIdFromEmail as jest.MockedFunction<typeof getUserIdFromEmail>;
 
@@ -6337,6 +6334,22 @@ describe("repos tools", () => {
       global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500, statusText: "Internal Server Error", text: jest.fn() });
 
       await expect(handler({ searchText: "fix", skip: 0, top: 10, includeFacets: false })).rejects.toThrow("Azure DevOps Commit Search API error: 500 Internal Server Error");
+    });
+
+    it("should explain that commit search is unavailable when an on-premises Azure DevOps Server answers 404", async () => {
+      configureRepoTools(server, tokenProvider, connectionProvider, userAgentProvider);
+      const call = (server.tool as jest.Mock).mock.calls.find(([toolName]) => toolName === REPO_TOOLS.repo_search_commits);
+      if (!call) throw new Error("repo_search_commits tool not registered");
+      const [, , , handler] = call;
+
+      (connectionProvider as jest.Mock).mockResolvedValue({ ...(await connectionProvider()), serverUrl: "https://ads.example.com/issasdm" });
+      tokenProvider.mockResolvedValue("fake-token");
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 404, statusText: "Not Found", text: jest.fn() });
+
+      await expect(handler({ searchText: "fix", skip: 0, top: 10, includeFacets: false })).rejects.toThrow(
+        "Azure DevOps Commit Search API error: 404 Not Found. Commit search is not available on this Azure DevOps Server"
+      );
+      expect(global.fetch).toHaveBeenCalledWith("https://ads.example.com/issasdm/_apis/search/commitSearchResults?api-version=7.2-preview.1", expect.any(Object));
     });
 
     it("should handle thread creation error", async () => {

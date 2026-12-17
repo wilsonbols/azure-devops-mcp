@@ -16,10 +16,11 @@ This project gives AI agents access to Azure DevOps through the Model Context Pr
 5. [Local MCP Server Installation (Optional)](#local-mcp-server-installation-optional)
 6. [Using Domains (Local Server)](#using-domains-local-server)
 7. [Project and Team Defaults (Local Server)](#project-and-team-defaults-local-server)
-8. [Troubleshooting](#troubleshooting)
-9. [Examples and Best Practices](#examples-and-best-practices)
-10. [Frequently Asked Questions](#frequently-asked-questions)
-11. [Contributing](#contributing)
+8. [On-premises Azure DevOps Server (Local Server)](#on-premises-azure-devops-server-local-server)
+9. [Troubleshooting](#troubleshooting)
+10. [Examples and Best Practices](#examples-and-best-practices)
+11. [Frequently Asked Questions](#frequently-asked-questions)
+12. [Contributing](#contributing)
 
 ## Overview
 
@@ -159,6 +160,37 @@ Set default Azure DevOps project and team values in `.vscode/mcp.json` so tools 
       "env": {
         "ado_mcp_project": "Contoso",
         "ado_mcp_team": "Fabrikam Team"
+      }
+    }
+  }
+}
+```
+
+## On-premises Azure DevOps Server (Local Server)
+
+The local server can also connect to a privately hosted Azure DevOps Server. Instead of an organization name, pass the collection URL and authenticate with a personal access token created on that server:
+
+```bash
+export PERSONAL_ACCESS_TOKEN=$(echo -n ":your-personal-access-token" | base64)
+npx @azure-devops/mcp https://your-server/tfs/DefaultCollection
+```
+
+- The collection URL must start with `http://` or `https://` and include the collection path, for example `https://your-server/tfs/DefaultCollection` or `https://your-server/DefaultCollection`.
+- The default authentication type for a collection URL is `pat`. The token is only ever sent to the server you configured, and only over the scheme that the collection URL uses.
+- Search tools (`search_code`, `search_wiki`, `search_workitem`) use the Search extension of your server when it is installed and configured.
+- `repo_search_commits` relies on a search API that is not available on Azure DevOps Server. Use `repo_branch` or `repo_file` to browse commit history instead.
+
+### Example `.vscode/mcp.json`
+
+```json
+{
+  "servers": {
+    "ado": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@azure-devops/mcp", "https://your-server/tfs/DefaultCollection"],
+      "env": {
+        "PERSONAL_ACCESS_TOKEN": "<base64 of :your-personal-access-token>"
       }
     }
   }

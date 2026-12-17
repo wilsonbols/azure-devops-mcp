@@ -1,0 +1,28 @@
+{
+  "ssh": {
+    "host": "4.193.232.36",
+    "port": 22,
+    "username": "azureuser",
+    "password": "<YOUR_SSH_PASSWORD>"
+  },
+  "remoteRepo": {
+    "path": "/home/azureuser/gits/azure-devops-mcp",
+    "buildCommand": "npm run build"
+  },
+  "azureDevOps": {
+    "collectionUrl": "https://ads.leansoftx.com/DefaultCollection",
+    "authentication": "pat",
+    "pat": "<YOUR_AZURE_DEVOPS_PAT>",
+    "patBasicBase64": "<BASE64_OF_COLON_AND_PAT>"
+  },
+  "mcp": {
+    "type": "stdio",
+    "command": "node",
+    "args": ["-r", "tsconfig-paths/register", "/home/azureuser/gits/azure-devops-mcp/dist/index.js", "https://ads.leansoftx.com/DefaultCollection", "--authentication", "pat"],
+    "cwd": "/home/azureuser/gits/azure-devops-mcp",
+    "env": {
+      "PERSONAL_ACCESS_TOKEN": "<BASE64_OF_COLON_AND_PAT>",
+      "LOG_LEVEL": "debug"
+    }
+  }
+}

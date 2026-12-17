@@ -14,8 +14,6 @@ import { TOOL_ANNOTATIONS } from "../../src/shared/tool-annotations";
 import { dateInputSchema } from "../../src/shared/tool-schemas";
 import { configureAllTools } from "../../src/tools";
 
-jest.mock("../../src/index", () => ({ orgName: "test-org" }));
-
 describe("date input schema", () => {
   it.each([
     ["2026-10-28T13:00:00.000Z", "2026-10-28T13:00:00.000Z"],

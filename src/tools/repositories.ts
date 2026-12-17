@@ -29,7 +29,7 @@ import { getCurrentUserDetails, getUserIdFromEmail } from "./auth.js";
 import { GitRepository } from "azure-devops-node-api/interfaces/TfvcInterfaces.js";
 import { WebApiTagDefinition } from "azure-devops-node-api/interfaces/CoreInterfaces.js";
 import { extractAdoStreamError, getEnumKeys, streamToString, apiVersion } from "../utils.js";
-import { orgName } from "../index.js";
+import { getSearchApiBaseUrl, isAzureDevOpsServerUrl } from "../shared/deployment.js";
 import { createExternalContentResponse } from "../shared/content-safety.js";
 
 const REPO_TOOLS = {
@@ -854,7 +854,8 @@ function configureRepoTools(server: McpServer, tokenProvider: () => Promise<stri
       }
 
       const accessToken = await tokenProvider();
-      const url = `https://almsearch.dev.azure.com/${orgName}/_apis/search/commitSearchResults?api-version=${apiVersion}`;
+      const connection = await connectionProvider();
+      const url = `${getSearchApiBaseUrl(connection.serverUrl)}/_apis/search/commitSearchResults?api-version=${apiVersion}`;
 
       const requestBody: Record<string, unknown> = { searchText, includeFacets, $skip: skip, $top: top };
 
@@ -883,7 +884,12 @@ function configureRepoTools(server: McpServer, tokenProvider: () => Promise<stri
       });
 
       if (!response.ok) {
-        throw new Error(`Azure DevOps Commit Search API error: ${response.status} ${response.statusText}`);
+        // On-premises Azure DevOps Server does not ship the commit search API, which answers 404 there.
+        const unavailableHint =
+          response.status === 404 && isAzureDevOpsServerUrl(connection.serverUrl)
+            ? " Commit search is not available on this Azure DevOps Server; use repo_branch or repo_file to browse history instead."
+            : "";
+        throw new Error(`Azure DevOps Commit Search API error: ${response.status} ${response.statusText}.${unavailableHint}`);
       }
 
       const result = await response.text();

@@ -117,6 +117,47 @@ describe("PAT authentication", () => {
       const rewrittenRequest = fetchMock.mock.calls[0][0] as Request;
       expect(rewrittenRequest.headers.get("Authorization")).toBe(`Basic ${basicValue}`);
     });
+
+    describe("with an on-premises Azure DevOps Server collection URL", () => {
+      const serverUrl = "https://ads.example.com/issasdm";
+
+      it("rewrites the PAT only for the configured server origin", async () => {
+        const fetchMock = jest.fn<typeof fetch>().mockResolvedValue(new Response());
+        globalThis.fetch = fetchMock;
+        installPatFetchInterceptor(basicValue, serverUrl);
+
+        await fetch("https://ads.example.com/issasdm/_apis/projects", { headers: { Authorization: `Bearer ${basicValue}` } });
+
+        const rewrittenInit = fetchMock.mock.calls[0][1];
+        expect(new Headers(rewrittenInit?.headers).get("Authorization")).toBe(`Basic ${basicValue}`);
+      });
+
+      it.each([
+        "https://dev.azure.com/org",
+        "https://almsearch.dev.azure.com/org",
+        "https://ads.example.com.attacker.example/issasdm",
+        "http://ads.example.com/issasdm",
+        "https://ads.example.com:8443/issasdm",
+      ])("refuses to send the server PAT anywhere else, including %s", async (url) => {
+        const fetchMock = jest.fn<typeof fetch>().mockResolvedValue(new Response());
+        globalThis.fetch = fetchMock;
+        installPatFetchInterceptor(basicValue, serverUrl);
+
+        await expect(fetch(url, { headers: { Authorization: `Bearer ${basicValue}` } })).rejects.toThrow("Refusing to send a Personal Access Token to untrusted destination");
+        expect(fetchMock).not.toHaveBeenCalled();
+      });
+
+      it("allows plain HTTP when the server was configured with an http:// URL", async () => {
+        const fetchMock = jest.fn<typeof fetch>().mockResolvedValue(new Response());
+        globalThis.fetch = fetchMock;
+        installPatFetchInterceptor(basicValue, "http://ado.contoso:8080/tfs/DefaultCollection");
+
+        await fetch("http://ado.contoso:8080/tfs/DefaultCollection/_apis/projects", { headers: { Authorization: `Bearer ${basicValue}` } });
+
+        const rewrittenInit = fetchMock.mock.calls[0][1];
+        expect(new Headers(rewrittenInit?.headers).get("Authorization")).toBe(`Basic ${basicValue}`);
+      });
+    });
   });
 
   describe("createAuthenticator('pat')", () => {

@@ -4,7 +4,7 @@ Before you get started, ensure you follow the steps in the `README.md` file. Thi
 
 ## Does the MCP Server support both Azure DevOps Services and on-premises deployments?
 
-This MCP Server supports only Azure DevOps Services. Several required API endpoints are not yet available for on-premises deployments. We currently do not have plans to support Azure DevOps on-prem.
+The local MCP server supports both. For Azure DevOps Services, pass your organization name. For a privately hosted Azure DevOps Server, pass the collection URL (for example `https://your-server/tfs/DefaultCollection`) and authenticate with a personal access token created on that server; see [On-premises Azure DevOps Server](../README.md#on-premises-azure-devops-server-local-server). Some tools depend on services that Azure DevOps Server does not offer: `repo_search_commits` is not available, and the search tools require the Search extension to be installed and configured on your server. The remote MCP Server at `mcp.dev.azure.com` only works with Azure DevOps Services.
 
 ## Can I connect to more than one organization at a time?
 

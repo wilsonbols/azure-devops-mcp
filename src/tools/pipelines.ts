@@ -14,6 +14,7 @@ import { ConfigurationType, RepositoryType } from "azure-devops-node-api/interfa
 import { mkdirSync, createWriteStream } from "fs";
 import { createExternalContentResponse } from "../shared/content-safety.js";
 import { dateInputSchema } from "../shared/tool-schemas.js";
+import { isTrustedArtifactDownloadUrl } from "../shared/deployment.js";
 import { join, posix, resolve, win32 } from "path";
 import { Readable, Transform } from "stream";
 import { pipeline } from "stream/promises";
@@ -23,13 +24,6 @@ import { pipelinesWriteShape, RunPipelineArgs, CreatePipelineArgs, RenamePipelin
 const errorResult = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: true });
 const MAX_ARTIFACT_FILE_BYTES = 1024 * 1024 * 1024;
 const MAX_ARTIFACT_BASE64_BYTES = 10 * 1024 * 1024;
-const TRUSTED_ARTIFACT_HOSTS = ["dev.azure.com"];
-const TRUSTED_ARTIFACT_HOST_SUFFIXES = [".dev.azure.com", ".visualstudio.com"];
-
-function isTrustedArtifactUrl(url: URL): boolean {
-  const hostname = url.hostname.toLowerCase();
-  return url.protocol === "https:" && (TRUSTED_ARTIFACT_HOSTS.includes(hostname) || TRUSTED_ARTIFACT_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix)));
-}
 
 function getArtifactResponseStream(response: Response): Readable {
   if (!response.body) throw new Error("Artifact download returned an empty response body.");
@@ -513,7 +507,7 @@ function configurePipelineTools(server: McpServer, tokenProvider: () => Promise<
           }
 
           const downloadUrl = new URL(artifact.resource.downloadUrl);
-          if (!isTrustedArtifactUrl(downloadUrl)) {
+          if (!isTrustedArtifactDownloadUrl(downloadUrl, connection.serverUrl)) {
             throw new Error(`Untrusted artifact download URL '${downloadUrl.origin}'.`);
           }
 

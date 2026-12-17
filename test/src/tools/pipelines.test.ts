@@ -2185,6 +2185,31 @@ describe("configurePipelineTools", () => {
       expect(global.fetch).toHaveBeenCalledWith(downloadUrl, expect.anything());
     });
 
+    it("should download an artifact from the configured on-premises server and refuse other hosts", async () => {
+      mockConnection.serverUrl = "https://ads.example.com/issasdm";
+      const trustedArtifact = { ...mockArtifact, resource: { ...mockArtifact.resource, downloadUrl: "https://ads.example.com/issasdm/_apis/drop.zip" } };
+      mockConnection.getBuildApi.mockResolvedValue({ getArtifact: jest.fn().mockResolvedValue(trustedArtifact) } as any);
+
+      configurePipelineTools(server, tokenProvider, connectionProvider, userAgentProvider);
+      const call = (server.tool as jest.Mock).mock.calls.find(([toolName]) => toolName === "pipelines_artifact");
+      if (!call) throw new Error("pipelines_artifact tool not registered");
+      const [, , , handler] = call;
+
+      const result = await handler({ action: "download" as const, project: "test-project", buildId: 12345, artifactName: "drop" });
+
+      expect(result.isError).toBeFalsy();
+      expect(global.fetch).toHaveBeenCalledWith("https://ads.example.com/issasdm/_apis/drop.zip", expect.anything());
+
+      const untrustedArtifact = { ...mockArtifact, resource: { ...mockArtifact.resource, downloadUrl: "https://dev.azure.com/org/_apis/drop.zip" } };
+      mockConnection.getBuildApi.mockResolvedValue({ getArtifact: jest.fn().mockResolvedValue(untrustedArtifact) } as any);
+      (global.fetch as jest.MockedFunction<typeof fetch>).mockClear();
+
+      const refused = await handler({ action: "download" as const, project: "test-project", buildId: 12345, artifactName: "drop" });
+
+      expect(refused.isError).toBeTruthy();
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
     it("should handle an unsuccessful artifact download response", async () => {
       const artifact = { ...mockArtifact, resource: { ...mockArtifact.resource, downloadUrl: "https://contoso.visualstudio.com/_apis/drop.zip" } };
       mockConnection.getBuildApi.mockResolvedValue({ getArtifact: jest.fn().mockResolvedValue(artifact) } as any);

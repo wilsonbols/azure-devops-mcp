@@ -138,3 +138,6 @@ dist
 .pnp.*
 
 temp/
+
+# macOS Finder metadata
+.DS_Store

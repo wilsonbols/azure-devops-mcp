@@ -17,12 +17,11 @@ import { UserAgentComposer } from "./useragent.js";
 import { getCliArgs } from "./utils.js";
 import { packageVersion } from "./version.js";
 import { DomainsManager } from "./shared/domains.js";
+import { isAzureDevOpsServerUrl, resolveAzureDevOpsUrl } from "./shared/deployment.js";
 
 function isGitHubCodespaceEnv(): boolean {
   return process.env.CODESPACES === "true" && !!process.env.CODESPACE_NAME;
 }
-
-const defaultAuthenticationType = isGitHubCodespaceEnv() ? "azcli" : "interactive";
 
 // Parse command line arguments using yargs
 const argv = yargs(getCliArgs())
@@ -31,7 +30,7 @@ const argv = yargs(getCliArgs())
   .version(packageVersion)
   .command("$0 <organization> [options]", "Azure DevOps MCP Server", (yargs) => {
     yargs.positional("organization", {
-      describe: "Azure DevOps organization name",
+      describe: "Azure DevOps organization name, or the collection URL of an on-premises Azure DevOps Server (e.g. https://server/tfs/DefaultCollection)",
       type: "string",
       demandOption: true,
     });
@@ -45,10 +44,9 @@ const argv = yargs(getCliArgs())
   })
   .option("authentication", {
     alias: "a",
-    describe: "Type of authentication to use",
+    describe: "Type of authentication to use. Defaults to 'azcli' in GitHub Codespaces, 'pat' for on-premises Azure DevOps Server, otherwise 'interactive'",
     type: "string",
     choices: ["interactive", "azcli", "env", "envvar", "pat"],
-    default: defaultAuthenticationType,
   })
   .option("tenant", {
     alias: "t",
@@ -58,8 +56,12 @@ const argv = yargs(getCliArgs())
   .help()
   .parseSync();
 
-export const orgName = argv.organization as string;
-const orgUrl = "https://dev.azure.com/" + orgName;
+// Private deployments (on-premises Azure DevOps Server) are addressed by collection URL and can only
+// authenticate with tokens issued by that server, so they default to PAT instead of interactive OAuth.
+const organizationInput = argv.organization as string;
+const orgUrl = resolveAzureDevOpsUrl(organizationInput);
+const isOnPremisesServer = isAzureDevOpsServerUrl(orgUrl);
+const authenticationType = argv.authentication ?? (isOnPremisesServer ? "pat" : isGitHubCodespaceEnv() ? "azcli" : "interactive");
 
 const domainsManager = new DomainsManager(argv.domains);
 export const enabledDomains = domainsManager.getEnabledDomains();
@@ -81,9 +83,10 @@ function getAzureDevOpsClient(getAzureDevOpsToken: () => Promise<string>, userAg
 
 async function main() {
   logger.info("Starting Azure DevOps MCP Server", {
-    organization: orgName,
+    organization: organizationInput,
     organizationUrl: orgUrl,
-    authentication: argv.authentication,
+    deploymentType: isOnPremisesServer ? "onPremises" : "services",
+    authentication: authenticationType,
     tenant: argv.tenant,
     domains: argv.domains,
     enabledDomains: Array.from(enabledDomains),
@@ -105,19 +108,21 @@ async function main() {
   server.server.oninitialized = () => {
     userAgentComposer.appendMcpClientInfo(server.server.getClientVersion());
   };
-  const tenantId = argv.tenant ?? (await getOrgTenant(orgName));
-  const authenticator = createAuthenticator(argv.authentication, tenantId);
+  // On-premises servers have no Microsoft Entra tenant to look up (they report the zero GUID).
+  const tenantId = argv.tenant ?? (isOnPremisesServer ? undefined : await getOrgTenant(organizationInput));
+  const authenticator = createAuthenticator(authenticationType, tenantId);
 
-  if (argv.authentication === "pat") {
+  if (authenticationType === "pat") {
     const basicValue = await authenticator();
-    installPatFetchInterceptor(basicValue);
+    // For an on-premises server the PAT is only valid for that server, so the interceptor is told where it may go.
+    installPatFetchInterceptor(basicValue, orgUrl);
     logger.debug("PAT mode: global fetch interceptor installed to rewrite Bearer -> Basic auth headers");
   }
 
   // removing prompts until further notice
   // configurePrompts(server);
 
-  configureAllTools(server, authenticator, getAzureDevOpsClient(authenticator, userAgentComposer, argv.authentication), () => userAgentComposer.userAgent, enabledDomains);
+  configureAllTools(server, authenticator, getAzureDevOpsClient(authenticator, userAgentComposer, authenticationType), () => userAgentComposer.userAgent, enabledDomains);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

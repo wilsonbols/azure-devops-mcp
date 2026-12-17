@@ -3,6 +3,7 @@
 
 import { WebApi } from "azure-devops-node-api";
 import { apiVersion } from "../utils.js";
+import { getIdentityApiBaseUrl } from "../shared/deployment.js";
 import { IdentityBase } from "azure-devops-node-api/interfaces/IdentitiesInterfaces.js";
 
 interface IdentitiesResponse {
@@ -34,8 +35,8 @@ async function getCurrentUserDetails(tokenProvider: () => Promise<string>, conne
 async function searchIdentities(identity: string, tokenProvider: () => Promise<string>, connectionProvider: () => Promise<WebApi>, userAgentProvider: () => string): Promise<IdentitiesResponse> {
   const token = await tokenProvider();
   const connection = await connectionProvider();
-  const orgName = connection.serverUrl.split("/")[3];
-  const baseUrl = `https://vssps.dev.azure.com/${orgName}/_apis/identities`;
+  // Search and identity APIs live on separate hosts for Azure DevOps Services, but on the collection URL itself for on-premises servers.
+  const baseUrl = `${getIdentityApiBaseUrl(connection.serverUrl)}/_apis/identities`;
 
   const params = new URLSearchParams({
     "api-version": apiVersion,
